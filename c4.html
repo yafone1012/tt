@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>電阻測算工具</title>
+<style>
+  body {
+    margin: 0; font-family: "Noto Sans TC", sans-serif;
+    background: #f3efe6; color: #3e3a2d;
+    display: flex; min-height: 100vh;
+  }
+  /* 側邊欄 */
+  .sidebar {
+    width: 220px; background: #c4a484;
+    padding: 20px; box-shadow: 2px 0 5px rgba(0,0,0,0.2);
+  }
+  .sidebar button {
+    display: block; width: 100%; margin-bottom: 10px;
+    padding: 12px; border: none; border-radius: 8px;
+    background: #8b6f47; color: white; font-size: 16px;
+    cursor: pointer; transition: 0.3s;
+  }
+  .sidebar button:hover { background: #6e5532; }
+
+  /* 主內容 */
+  .content {
+    flex: 1; padding: 20px;
+  }
+  h2 { margin-top: 0; }
+  .input-row {
+    display: flex; gap: 10px;
+    margin: 10px 0; flex-wrap: wrap;
+  }
+  .input-row input {
+    flex: 1; min-width: 80px; padding: 8px;
+    border: 1px solid #aaa; border-radius: 6px;
+    font-size: 16px; -moz-appearance: textfield;
+  }
+  /* 移除上下箭頭 */
+  input::-webkit-outer-spin-button,
+  input::-webkit-inner-spin-button {
+    -webkit-appearance: none; margin: 0;
+  }
+  input[type=number] {
+    -moz-appearance: textfield;
+  }
+
+  .result {
+    margin: 15px 0; padding: 10px;
+    background: #eae3d2; border-radius: 6px;
+    line-height: 1.6;
+  }
+  /* 歷史紀錄 */
+  .history {
+    margin-top: 20px; padding: 10px;
+    background: #d6c3a1; border-radius: 6px;
+  }
+  .history ul { padding-left: 20px; max-height: 200px; overflow-y: auto; }
+  .history button {
+    margin-top: 10px; background: #6e5532;
+    color: white; border: none; padding: 8px 12px;
+    border-radius: 6px; cursor: pointer;
+  }
+  /* 手機排版 */
+  @media (max-width: 768px) {
+    body { flex-direction: column; }
+    .sidebar { width: 100%; display: flex; flex-wrap: wrap; }
+    .sidebar button { flex: 1; margin: 5px; min-width: 120px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- 側邊欄 -->
+<div class="sidebar">
+  <button onclick="showSection('error')">一般誤差測算</button>
+  <button onclick="showSection('resistor')">電阻平均及誤差測算</button>
+</div>
+
+<!-- 主內容 -->
+<div class="content">
+  <!-- 一般誤差測算 -->
+  <div id="error" class="section">
+    <h2>一般誤差測算</h2>
+    <p>輸入標準值 B 與三個測試值 A：</p>
+    <div class="input-row">
+      <input type="number" id="B" placeholder="標準值 B">
+    </div>
+    <div class="input-row">
+      <input type="number" class="A" placeholder="測試值 A1">
+      <input type="number" class="A" placeholder="測試值 A2">
+      <input type="number" class="A" placeholder="測試值 A3">
+    </div>
+    <button onclick="calcError()">計算誤差</button>
+    <div class="result" id="error-result"></div>
+  </div>
+
+  <!-- 電阻平均及誤差測算 -->
+  <div id="resistor" class="section" style="display:none;">
+    <h2>電阻平均及誤差測算</h2>
+    <p>輸入三組測試值 A、B、C：</p>
+    <div class="input-row">
+      <input type="number" id="rA" placeholder="A 值">
+      <input type="number" id="rB" placeholder="B 值">
+      <input type="number" id="rC" placeholder="C 值">
+    </div>
+    <button onclick="calcResistor()">計算平均與誤差</button>
+    <div class="result" id="resistor-result"></div>
+  </div>
+
+  <!-- 歷史紀錄 -->
+  <div class="history">
+    <h3>歷史紀錄</h3>
+    <ul id="history-list"></ul>
+    <button onclick="clearHistory()">清除紀錄</button>
+  </div>
+</div>
+
+<script>
+  // 智慧四捨五入（避免小數太長）
+  function smartRound(num) {
+    if (!isFinite(num)) return "-";
+    let rounded = (Math.round(num * 100) / 100).toFixed(2);
+    if (Math.abs(num) < 0.001 && num !== 0) {
+      return num.toExponential(2); // 很小的數字才用科學記號
+    }
+    return rounded;
+  }
+
+  // 一般誤差計算
+  function calcError() {
+    const B = parseFloat(document.getElementById("B").value);
+    const Avals = [...document.querySelectorAll(".A")].map(x=>parseFloat(x.value));
+    let output = "";
+    if (isNaN(B)) {
+      document.getElementById("error-result").innerHTML = "請輸入標準值 B";
+      return;
+    }
+    if (B === 0) {
+      document.getElementById("error-result").innerHTML = "標準值 B 不能為 0";
+      return;
+    }
+
+    Avals.forEach((A,i)=>{
+      if (!isNaN(A)) {
+        const err = (A-B)/B*100;
+        const formula = `( ${A} - ${B} ) / ${B} × 100`;
+        output += `A${i+1} 誤差 = ${formula} = <b>${smartRound(err)}%</b><br>`;
+        addHistory(`一般誤差 A${i+1}: ${formula} = ${smartRound(err)}%`);
+      }
+    });
+
+    document.getElementById("error-result").innerHTML = output || "請輸入至少一個測試值 A";
+  }
+
+  // 電阻平均及誤差
+  function calcResistor() {
+    const A = parseFloat(document.getElementById("rA").value);
+    const B = parseFloat(document.getElementById("rB").value);
+    const C = parseFloat(document.getElementById("rC").value);
+    if ([A,B,C].some(isNaN)) {
+      document.getElementById("resistor-result").innerHTML = "請輸入三個完整數值";
+      return;
+    }
+
+    const avg = (A+B+C)/3;
+    if (avg === 0) {
+      document.getElementById("resistor-result").innerHTML = "平均值為 0，無法計算誤差";
+      return;
+    }
+
+    const errA = (A-avg)/avg*100;
+    const errB = (B-avg)/avg*100;
+    const errC = (C-avg)/avg*100;
+
+    let text = `平均值 = (${A} + ${B} + ${C}) / 3 = <b>${smartRound(avg)}</b><br>`;
+    text += `A 誤差 = ( ${A} - ${smartRound(avg)} ) / ${smartRound(avg)} × 100 = <b>${smartRound(errA)}%</b><br>`;
+    text += `B 誤差 = ( ${B} - ${smartRound(avg)} ) / ${smartRound(avg)} × 100 = <b>${smartRound(errB)}%</b><br>`;
+    text += `C 誤差 = ( ${C} - ${smartRound(avg)} ) / ${smartRound(avg)} × 100 = <b>${smartRound(errC)}%</b>`;
+
+    document.getElementById("resistor-result").innerHTML = text;
+    addHistory(`電阻平均: ( ${A} + ${B} + ${C} ) / 3 = ${smartRound(avg)}, 誤差 A:${smartRound(errA)}%, B:${smartRound(errB)}%, C:${smartRound(errC)}%`);
+  }
+
+  // 歷史紀錄管理（限制 50 筆）
+  function addHistory(entry) {
+    const list = document.getElementById("history-list");
+    const item = document.createElement("li");
+    item.innerHTML = entry;
+    list.appendChild(item);
+    if (list.children.length > 50) {
+      list.removeChild(list.firstChild);
+    }
+  }
+  function clearHistory() {
+    document.getElementById("history-list").innerHTML = "";
+  }
+
+  // 切換頁面
+  function showSection(id) {
+    document.querySelectorAll(".section").forEach(s=>s.style.display="none");
+    document.getElementById(id).style.display="block";
+  }
+
+  // 方向鍵移動焦點（逐行控制）
+  document.querySelectorAll(".input-row").forEach((row, rowIndex, rows) => {
+    const inputs = row.querySelectorAll("input");
+    inputs.forEach((input, colIndex) => {
+      input.addEventListener("keydown", function (e) {
+        let target;
+        if (e.key === "ArrowRight") {
+          e.preventDefault();
+          target = inputs[colIndex + 1];
+        }
+        if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          target = inputs[colIndex - 1];
+        }
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          const nextRow = rows[rowIndex + 1];
+          if (nextRow) {
+            const nextInputs = nextRow.querySelectorAll("input");
+            target = nextInputs[Math.min(colIndex, nextInputs.length - 1)];
+          }
+        }
+        if (e.key === "ArrowUp") {
+          e.preventDefault();
+          const prevRow = rows[rowIndex - 1];
+          if (prevRow) {
+            const prevInputs = prevRow.querySelectorAll("input");
+            target = prevInputs[Math.min(colIndex, prevInputs.length - 1)];
+          }
+        }
+        if (target) target.focus();
+      });
+    });
+  });
+</script>
+</body>
+</html>
